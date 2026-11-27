@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1B1D1A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Timer Strzelecki</title>
+<style>
+/* Układ: urządzenie w stylu klubowego timera – wyświetlacz u góry, duży GO, przegląd serii pod spodem. Jeden ciemny motyw (jak timer na strzelnicy). */
+:root {
+  --bg: #121311; --body: #1E201C; --lcd: #B9C49A; --lcd-ink: #1B1F12; --ink: #ECEBE6; --muted: #9EA096;
+  --line: #34362F; --go: #20B85A; --accent: #FF5A1F; --bad: #EE6B5B; --ok: #6BC46F; color-scheme: dark;
+  --f-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --f-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px }
+body { padding: env(safe-area-inset-top, 0) max(14px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)) }
+.dev { max-width: 520px; margin: 12px auto 0; background: var(--body); border-radius: 22px; padding: 16px; border: 1px solid var(--line) }
+.brand { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px }
+.brand b { font-weight: 800; letter-spacing: .12em; text-transform: uppercase; font-size: 13px }
+.brand span { color: var(--muted); font-size: 12px }
+.lcd { background: var(--lcd); color: var(--lcd-ink); border-radius: 10px; padding: 12px 14px; font-family: var(--f-mono); box-shadow: inset 0 2px 8px rgba(0,0,0,.35) }
+.lcd .r1 { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; text-transform: uppercase }
+.lcd .big { font-size: clamp(56px, 19vw, 92px); line-height: 1.05; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums }
+.lcd .r3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font-size: 13px; font-variant-numeric: tabular-nums }
+.lcd .r3 div { display: flex; flex-direction: column } .lcd .r3 small { font-size: 10px; text-transform: uppercase; opacity: .7 }
+.meter { height: 8px; border-radius: 4px; background: rgba(0,0,0,.18); margin-top: 8px; position: relative; overflow: hidden }
+.meter i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--lcd-ink); opacity: .75 }
+.meter b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #B3261E }
+.keys { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 12px; margin-top: 16px; align-items: center }
+button { font: inherit; color: inherit; cursor: pointer; border: 0 }
+.k { background: #2C2E29; border-radius: 999px; padding: 14px 0; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 14px; box-shadow: 0 3px 0 #0B0C0A }
+.k:active { transform: translateY(2px); box-shadow: 0 1px 0 #0B0C0A }
+.go { background: var(--go); color: #062D14; font-size: 30px; font-weight: 900; border-radius: 999px; padding: 18px 0; box-shadow: 0 4px 0 #0E5A2B; letter-spacing: .05em }
+.go.stop { background: var(--accent); color: #fff; box-shadow: 0 4px 0 #8A2D0B }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+.sec { max-width: 520px; margin: 18px auto 0 }
+.sec h2 { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px }
+.card { background: var(--body); border: 1px solid var(--line); border-radius: 12px; padding: 14px }
+.set { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
+label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600 }
+select, input[type=text], input[type=number] { font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; text-transform: none; letter-spacing: 0 }
+input[type=range] { width: 100%; accent-color: var(--accent) }
+.full { grid-column: 1 / -1 }
+.shots { display: grid; gap: 4px; font-family: var(--f-mono); font-variant-numeric: tabular-nums; max-height: 260px; overflow: auto }
+.shot { display: grid; grid-template-columns: 2.5em 1fr 1fr; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line) }
+.shot .n { color: var(--muted) } .shot .sp { color: var(--muted); text-align: right }
+.shot.over .t { color: var(--bad) } .shot.ok .t { color: var(--ok) }
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center }
+.btn2 { background: #2C2E29; border-radius: 8px; padding: 9px 12px; font-weight: 600 }
+.note { color: var(--muted); font-size: 13px; line-height: 1.45 }
+.err { color: var(--bad) }
+.strings { display: grid; gap: 6px }
+.str { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; background: var(--bg); border-radius: 8px; padding: 8px 10px; text-align: left; width: 100%; border: 1px solid var(--line) }
+.str .m { color: var(--muted); font-size: 12px } .str .v { font-family: var(--f-mono); font-size: 18px; font-variant-numeric: tabular-nums }
+.str.sel { border-color: var(--accent) }
+[hidden] { display: none !important }
+</style>
+</head>
+<body>
+
+<div class="dev">
+  <div class="brand"><b>Timer strzelecki</b><span id="micState">mikrofon: wyłączony</span></div>
+  <div class="lcd" aria-live="polite">
+    <div class="r1"><span id="lState">GOTOWY</span><span id="lCount">STRZ 00</span></div>
+    <div class="big" id="lBig">0.00</div>
+    <div class="r3">
+      <div><small>1. strzał</small><span id="lFirst">–</span></div>
+      <div><small>split</small><span id="lSplit">–</span></div>
+      <div><small>par</small><span id="lPar">–</span></div>
+    </div>
+    <div class="meter" title="Poziom dźwięku i próg wykrywania"><i id="mLvl"></i><b id="mTh"></b></div>
+  </div>
+  <div class="keys">
+    <button class="k" id="kPrev" type="button" aria-label="Poprzedni strzał">▲</button>
+    <button class="k" id="kNext" type="button" aria-label="Następny strzał">▼</button>
+    <button class="go" id="kGo" type="button">GO</button>
+  </div>
+  <p class="err note" id="err" hidden></p>
+</div>
+
+<div class="sec">
+  <h2>Seria</h2>
+  <div class="card">
+    <div class="shots" id="shots"><div class="note">Naciśnij GO. Po losowej pauzie zabrzmi sygnał, a timer zapisze każdy wystrzał wykryty przez mikrofon.</div></div>
+    <div class="row">
+      <button class="btn2" id="bCopy" type="button">Kopiuj czasy</button>
+      <button class="btn2" id="bDel" type="button">Usuń ostatni strzał</button>
+      <span class="note" id="copyMsg"></span>
+    </div>
+  </div>
+</div>
+
+<div class="sec">
+  <h2>Ustawienia</h2>
+  <div class="card set">
+    <label>Opóźnienie
+      <select id="sDelay">
+        <option value="r24">Losowe 2–4 s</option>
+        <option value="r15">Losowe 1,5–5 s</option>
+        <option value="f3">Stałe 3 s</option>
+        <option value="f0">Natychmiast</option>
+      </select>
+    </label>
+    <label>Par (s, kilka po spacji)<input id="sPar" type="text" inputmode="decimal" placeholder="np. 1,8"></label>
+    <label>Martwy czas (ms)<input id="sDead" type="number" min="30" max="400" step="10" value="90"></label>
+    <label>Koniec serii po ciszy (s)<input id="sEnd" type="number" min="1" max="30" step="1" value="4"></label>
+    <label class="full"><span>Czułość: <span id="sensVal">6</span> / 10 (wyżej = łapie cichsze dźwięki)</span>
+      <input id="sSens" type="range" min="1" max="10" step="1" value="6">
+    </label>
+    <label>Głośność sygnału
+      <select id="sVol"><option value="1">Maks.</option><option value="0.6">Średnia</option><option value="0.3">Cicha</option></select>
+    </label>
+    <label>Tryb
+      <select id="sMode"><option value="live">Ostre strzelanie (mikrofon)</option><option value="dry">Na sucho (tylko sygnały)</option></select>
+    </label>
+    <div class="full row" style="margin-top:0">
+      <button class="btn2" id="bTest" type="button">Test mikrofonu</button>
+      <span class="note" id="testMsg">Klaśnij głośno 1 m od telefonu. Klaśnięcie ma przekroczyć czerwoną kreskę, a rozmowa nie.</span>
+    </div>
+  </div>
+</div>
+
+<div class="sec">
+  <h2>Przegląd (RVW)</h2>
+  <div class="card"><div class="strings" id="strings"><div class="note">Zapisane serie z tej sesji pojawią się tutaj.</div></div></div>
+</div>
+
+<div class="sec note" style="margin-bottom:12px">
+  Wskazówki: telefon na stoliku lub przy pasie, mikrofonem do Ciebie, 1–2 m od broni. Na strzelnicy z sąsiadami obniż czułość i wydłuż martwy czas, bo timer złapie też cudze strzały (jak każdy timer akustyczny). Strzały przed sygnałem są pomijane. Kopiuj czasy i wklej je w Dzienniku Strzeleckim w pole „Czasy z timera”.
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = v => v == null ? "–" : v.toFixed(2);
+const pars = () => $("sPar").value.trim().split(/\s+/).map(s => parseFloat(s.replace(",", "."))).filter(v => isFinite(v) && v > 0).sort((a, b) => a - b);
+const sens2th = s => [0, 0.92, 0.82, 0.72, 0.62, 0.52, 0.43, 0.35, 0.27, 0.2, 0.14][s];
+
+const WORKLET = `
+class ShotDetector extends AudioWorkletProcessor {
+  constructor() { super(); this.th = 0.43; this.dead = 0.09; this.armed = false; this.ignoreUntil = 0; this.last = -1; this.pk = 0; this.n = 0;
+    this.port.onmessage = e => Object.assign(this, e.data); }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0]; if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      const v = Math.abs(ch[i]); if (v > this.pk) this.pk = v;
+      if (!this.armed || v < this.th) continue;
+      const t = (currentFrame + i) / sampleRate;
+      if (t < this.ignoreUntil || t - this.last < this.dead) continue;
+      this.last = t; this.port.postMessage({ type: "shot", t, peak: v });
+    }
+    if (++this.n >= 6) { this.port.postMessage({ type: "lvl", peak: this.pk }); this.pk = 0; this.n = 0; }
+    return true;
+  }
+}
+registerProcessor("shot-detector", ShotDetector);`;
+
+const S = { ac: null, node: null, stream: null, state: "idle", t0: 0, shots: [], strings: [], sel: -1, view: -1, endTimer: 0, raf: 0, lock: null, test: false, srcs: [] };
+
+async function ensureAudio(needMic) {
+  if (!S.ac) S.ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+  if (S.ac.state === "suspended") await S.ac.resume();
+  if (!needMic || S.node) return true;
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("Ta przeglądarka nie daje dostępu do mikrofonu. Strona musi być otwarta przez https:// w Safari albo Chrome.");
+  S.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));
+  await S.ac.audioWorklet.addModule(url);
+  const src = S.ac.createMediaStreamSource(S.stream);
+  S.node = new AudioWorkletNode(S.ac, "shot-detector");
+  const mute = S.ac.createGain(); mute.gain.value = 0;
+  src.connect(S.node).connect(mute).connect(S.ac.destination);
+  S.node.port.onmessage = onWorklet;
+  pushCfg();
+  $("micState").textContent = "mikrofon: włączony";
+  return true;
+}
+function pushCfg(extra = {}) {
+  if (!S.node) return;
+  S.node.port.postMessage({ th: sens2th(+$("sSens").value), dead: (+$("sDead").value || 90) / 1000, ...extra });
+}
+function onWorklet(e) {
+  const m = e.data;
+  if (m.type === "lvl") { $("mLvl").style.width = Math.min(100, m.peak * 100) + "%"; return; }
+  if (m.type !== "shot") return;
+  if (S.test) { $("testMsg").textContent = `Wykryto! szczyt ${(m.peak * 100).toFixed(0)}%. Rozmowa i kroki nie powinny tego robić.`; flash(); return; }
+  if (S.state !== "live") return;
+  const t = m.t - S.t0; if (t < 0) return;
+  S.shots.push(t); S.view = S.shots.length - 1;
+  renderLcd(); renderShots(); armEnd();
+}
+function flash() { const l = document.querySelector(".lcd"); l.style.filter = "brightness(1.25)"; setTimeout(() => l.style.filter = "", 120); }
+
+function tone(freq, at, dur) {
+  const ac = S.ac, vol = +$("sVol").value || 1, o = ac.createOscillator(), g = ac.createGain();
+  o.type = "square"; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.55 * vol, at + 0.005);
+  g.gain.setValueAtTime(0.55 * vol, at + dur - 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g).connect(ac.destination); o.start(at); o.stop(at + dur + 0.03); S.srcs.push(o);
+}
+function delay() {
+  const v = $("sDelay").value;
+  return v === "r24" ? 2 + Math.random() * 2 : v === "r15" ? 1.5 + Math.random() * 3.5 : v === "f3" ? 3 : 0.4;
+}
+async function wake(on) {
+  try { if (on && !S.lock && navigator.wakeLock) S.lock = await navigator.wakeLock.request("screen"); if (!on && S.lock) { await S.lock.release(); S.lock = null; } } catch { S.lock = null; }
+}
+
+async function go() {
+  if (S.state !== "idle") return stop(true);
+  hideErr(); S.test = false; $("bTest").textContent = "Test mikrofonu";
+  const live = $("sMode").value === "live";
+  try { await ensureAudio(live); } catch (e) { return showErr(e?.name === "NotAllowedError" ? "Brak zgody na mikrofon. Zezwól w ustawieniach przeglądarki dla tej strony." : (e?.message || "Nie udało się włączyć dźwięku.")); }
+  wake(true);
+  S.shots = []; S.view = -1; renderShots();
+  const now = S.ac.currentTime, d = delay();
+  S.t0 = now + d; S.state = "wait";
+  tone(2300, S.t0, 0.3);
+  pars().forEach(p => { tone(3000, S.t0 + p, 0.1); tone(3000, S.t0 + p + 0.15, 0.1); });
+  pushCfg({ armed: live, ignoreUntil: S.t0 + 0.34 });
+  $("kGo").textContent = "STOP"; $("kGo").classList.add("stop");
+  $("lState").textContent = "UWAGA";
+  const tick = () => {
+    if (S.state === "idle") return;
+    const t = S.ac.currentTime - S.t0;
+    if (t >= 0 && S.state === "wait") { S.state = "live"; $("lState").textContent = live ? "STRZELAJ" : "NA SUCHO"; armEnd(); }
+    if (S.state === "live") $("lBig").textContent = fmt(Math.max(0, t));
+    S.raf = requestAnimationFrame(tick);
+  };
+  renderLcd(); tick();
+}
+function armEnd() {
+  clearTimeout(S.endTimer);
+  const ps = pars(), lastPar = ps.length ? ps[ps.length - 1] : 0;
+  const quiet = (+$("sEnd").value || 4) * 1000;
+  const sinceStart = (S.ac.currentTime - S.t0) * 1000;
+  const wait = Math.max(quiet, lastPar * 1000 - sinceStart + 800);
+  S.endTimer = setTimeout(() => stop(false), wait);
+}
+function stop(manual) {
+  clearTimeout(S.endTimer); cancelAnimationFrame(S.raf);
+  if (manual && S.state === "wait") { S.srcs.forEach(o => { try { o.stop(); } catch {} }); }
+  S.srcs = [];
+  const had = S.state !== "wait";
+  S.state = "idle"; pushCfg({ armed: false }); wake(false);
+  $("kGo").textContent = "GO"; $("kGo").classList.remove("stop");
+  if (had) {
+    const total = S.shots.length ? S.shots[S.shots.length - 1] : null;
+    $("lBig").textContent = fmt(total ?? 0);
+    $("lState").textContent = S.shots.length ? "KONIEC" : ($("sMode").value === "dry" ? "KONIEC" : "BRAK STRZAŁÓW");
+    if (S.shots.length) { S.strings.unshift({ at: new Date(), shots: S.shots.slice(), par: pars() }); S.sel = 0; renderStrings(); }
+  } else { $("lState").textContent = "PRZERWANO"; $("lBig").textContent = "0.00"; }
+  renderLcd();
+}
+function cur() { return S.sel >= 0 && S.state === "idle" && S.strings[S.sel] ? S.strings[S.sel].shots : S.shots; }
+function renderLcd() {
+  const sh = cur(), i = S.view >= 0 ? Math.min(S.view, sh.length - 1) : sh.length - 1;
+  $("lCount").textContent = `STRZ ${String(i + 1 > 0 ? i + 1 : 0).padStart(2, "0")}/${String(sh.length).padStart(2, "0")}`;
+  $("lFirst").textContent = fmt(sh[0]);
+  $("lSplit").textContent = i > 0 ? fmt(sh[i] - sh[i - 1]) : "–";
+  const ps = pars(); $("lPar").textContent = ps.length ? ps.map(p => p.toFixed(2)).join(" ") : "–";
+  if (S.state === "idle" && i >= 0) $("lBig").textContent = fmt(sh[i]);
+  $("mTh").style.left = (sens2th(+$("sSens").value) * 100) + "%";
+}
+function renderShots() {
+  const box = $("shots"), sh = cur(), ps = pars(); box.textContent = "";
+  if (!sh.length) { const n = document.createElement("div"); n.className = "note"; n.textContent = S.state === "idle" ? "Brak strzałów w tej serii." : "Czekam na strzały…"; box.append(n); return; }
+  sh.forEach((t, i) => {
+    const r = document.createElement("div"); r.className = "shot" + (ps.length && i === 0 ? (t <= ps[0] ? " ok" : " over") : "");
+    const a = document.createElement("span"); a.className = "n"; a.textContent = "#" + (i + 1);
+    const b = document.createElement("span"); b.className = "t"; b.textContent = t.toFixed(2) + " s";
+    const c = document.createElement("span"); c.className = "sp"; c.textContent = i ? "+" + (t - sh[i - 1]).toFixed(2) : "1. strzał";
+    r.append(a, b, c); box.append(r);
+  });
+}
+function renderStrings() {
+  const box = $("strings"); box.textContent = "";
+  if (!S.strings.length) { const n = document.createElement("div"); n.className = "note"; n.textContent = "Zapisane serie z tej sesji pojawią się tutaj."; box.append(n); return; }
+  S.strings.forEach((s, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "str" + (i === S.sel ? " sel" : "");
+    const l = document.createElement("div");
+    const m = document.createElement("div"); m.className = "m"; m.textContent = `${s.at.toLocaleTimeString("pl-PL")} • ${s.shots.length} strz.` + (s.par.length ? ` • par ${s.par.join(" ")}` : "");
+    const f = document.createElement("div"); f.textContent = `1. strzał ${s.shots[0].toFixed(2)} s`;
+    l.append(m, f);
+    const v = document.createElement("div"); v.className = "v"; v.textContent = s.shots[s.shots.length - 1].toFixed(2);
+    b.append(l, v);
+    b.onclick = () => { S.sel = i; S.view = -1; renderStrings(); renderShots(); renderLcd(); };
+    box.append(b);
+  });
+}
+function showErr(t) { $("err").textContent = t; $("err").hidden = false; }
+function hideErr() { $("err").hidden = true; }
+
+$("kGo").addEventListener("click", go);
+$("kPrev").addEventListener("click", () => { const sh = cur(); if (!sh.length) return; S.view = Math.max(0, (S.view < 0 ? sh.length - 1 : S.view) - 1); renderLcd(); });
+$("kNext").addEventListener("click", () => { const sh = cur(); if (!sh.length) return; S.view = Math.min(sh.length - 1, (S.view < 0 ? sh.length - 1 : S.view) + 1); renderLcd(); });
+$("sSens").addEventListener("input", () => { $("sensVal").textContent = $("sSens").value; pushCfg(); renderLcd(); save(); });
+["sDead", "sEnd", "sDelay", "sVol", "sMode", "sPar"].forEach(id => $(id).addEventListener("change", () => { pushCfg(); renderLcd(); renderShots(); save(); }));
+$("bTest").addEventListener("click", async () => {
+  if (S.state !== "idle") return;
+  if (S.test) { S.test = false; pushCfg({ armed: false }); $("bTest").textContent = "Test mikrofonu"; return; }
+  try { await ensureAudio(true); } catch (e) { return showErr(e?.name === "NotAllowedError" ? "Brak zgody na mikrofon." : (e?.message || "Mikrofon niedostępny.")); }
+  hideErr(); S.test = true; pushCfg({ armed: true, ignoreUntil: 0 }); $("bTest").textContent = "Zakończ test";
+  $("testMsg").textContent = "Słucham… klaśnij albo strzel na sucho głośno.";
+});
+$("bCopy").addEventListener("click", async () => {
+  const txt = cur().map(t => t.toFixed(2).replace(".", ",")).join(" ");
+  if (!txt) return;
+  try { await navigator.clipboard.writeText(txt); $("copyMsg").textContent = "Skopiowano: " + txt; }
+  catch { $("copyMsg").textContent = txt; }
+});
+$("bDel").addEventListener("click", () => {
+  const sh = cur(); if (!sh.length) return; sh.pop(); S.view = -1;
+  if (S.sel >= 0 && S.strings[S.sel] && !S.strings[S.sel].shots.length) { S.strings.splice(S.sel, 1); S.sel = S.strings.length ? 0 : -1; }
+  renderShots(); renderStrings(); renderLcd();
+});
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.state !== "idle") wake(true); });
+
+function save() { try { localStorage.setItem("timer-cfg", JSON.stringify(["sDelay", "sPar", "sDead", "sEnd", "sSens", "sVol", "sMode"].map(id => [id, $(id).value]))); } catch {} }
+try { for (const [id, v] of JSON.parse(localStorage.getItem("timer-cfg") || "[]")) if ($(id)) $(id).value = v; } catch {}
+$("sensVal").textContent = $("sSens").value;
+renderLcd();
+</script>
+</body>
+</html>
